@@ -140,7 +140,7 @@ final class CarPlaySceneDelegate: NSObject, CPTemplateApplicationSceneDelegate {
 
     @MainActor
     static func trackItem(_ track: Track, queue: [Track]) -> CPListItem {
-        let item = CPListItem(text: track.title, detailText: track.hit.map { "HIT \($0)" })
+        let item = CPListItem(text: track.songName, detailText: track.parsedArtist ?? track.hit.map { "HIT \($0)" })
         item.handler = { _, completion in
             Task { @MainActor in
                 PlayerModel.shared.play(track, in: queue)
@@ -180,7 +180,7 @@ final class CarPlaySearchHandler: NSObject, CPSearchTemplateDelegate {
                 let result = try await DjuuAPI.search(keyword: keyword, cid: 0, sort: 2, page: 1)
                 guard !Task.isCancelled else { return }
                 let items: [CPListItem] = result.tracks.map { track in
-                    let item = CPListItem(text: track.title, detailText: track.hit.map { "HIT \($0)" })
+                    let item = CPListItem(text: track.songName, detailText: track.parsedArtist ?? track.hit.map { "HIT \($0)" })
                     item.handler = { _, completion in
                         Task { @MainActor in
                             PlayerModel.shared.play(track, in: result.tracks)

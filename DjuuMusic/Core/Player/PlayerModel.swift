@@ -63,6 +63,11 @@ final class PlayerModel {
 
     var hasCurrent: Bool { currentTrack != nil }
 
+    /// 展示用作者：标题规则解析（翻唱曲=原唱歌手）> album.title（DJ 名）。
+    var displayArtist: String? {
+        currentTrack?.parsedArtist ?? current?.album?.title
+    }
+
     private init() {
         mode = LocalStore.mode
         queue = LocalStore.lastQueue
@@ -336,8 +341,13 @@ final class PlayerModel {
     private func updateNowPlaying() {
         var info: [String: Any] = [:]
         if let track = currentTrack {
-            info[MPMediaItemPropertyTitle] = track.title
-            info[MPMediaItemPropertyArtist] = current?.album?.title ?? "DJ呦呦"
+            info[MPMediaItemPropertyTitle] = track.songName
+            // 作者优先级：标题规则解析（翻唱曲是原唱歌手）> album.title（DJ 名）
+            let artist = track.parsedArtist ?? current?.album?.title ?? "DJ呦呦"
+            info[MPMediaItemPropertyArtist] = artist
+            if let albumTitle = current?.album?.title, !albumTitle.isEmpty, albumTitle != artist {
+                info[MPMediaItemPropertyAlbumTitle] = albumTitle
+            }
         }
         info[MPMediaItemPropertyPlaybackDuration] = duration
         info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = elapsed

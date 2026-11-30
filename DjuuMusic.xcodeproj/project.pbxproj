@@ -15,6 +15,7 @@
 		38897CC13F41716EF589A52D /* MeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA2FCA780F49D555B10170A9 /* MeView.swift */; };
 		582534DD6E609C944B3189B2 /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1C9B795F60B4AAE911E3D81D /* RootView.swift */; };
 		5A281CBD6E8E2A0313D095B5 /* LibraryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A42F8E5BCB62165BFB71F40 /* LibraryView.swift */; };
+		7754E944DD277C36A31322AF /* TrackParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E0AE7C65E5C46C1A63F41AC /* TrackParser.swift */; };
 		87E054B8A8EAABFA69D24F76 /* Feedback.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1D60960CF20EFBCFBF90AC6B /* Feedback.swift */; };
 		8ED0D3E37B3981E0898BF6D4 /* DjuuAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = 659BB2111C3B4D0821EB74DF /* DjuuAPI.swift */; };
 		A6A8670DD7370C4B86FD73FC /* SliderCaptchaView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD7426B1AC5605C324536F88 /* SliderCaptchaView.swift */; };
@@ -48,6 +49,7 @@
 		831C07EEA0F64A50CF17A574 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		9205870F98B8765E46BD9CB5 /* HistoryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryView.swift; sourceTree = "<group>"; };
 		9A42F8E5BCB62165BFB71F40 /* LibraryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryView.swift; sourceTree = "<group>"; };
+		9E0AE7C65E5C46C1A63F41AC /* TrackParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrackParser.swift; sourceTree = "<group>"; };
 		B4BFBAECFFFA85D1990C953B /* DjuuClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DjuuClient.swift; sourceTree = "<group>"; };
 		B82D8464CB11CAE2E2ED84FF /* DjuuMusic.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = DjuuMusic.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		BB2EE06612EE8F055BC39D3C /* LocalStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalStore.swift; sourceTree = "<group>"; };
@@ -118,6 +120,7 @@
 			isa = PBXGroup;
 			children = (
 				208D80E495EDFFFA09B0AB57 /* DjuuModels.swift */,
+				9E0AE7C65E5C46C1A63F41AC /* TrackParser.swift */,
 			);
 			path = Models;
 			sourceTree = "<group>";
@@ -313,6 +316,7 @@
 				582534DD6E609C944B3189B2 /* RootView.swift in Sources */,
 				BAB2603D5161530D7FC65607 /* SearchView.swift in Sources */,
 				A6A8670DD7370C4B86FD73FC /* SliderCaptchaView.swift in Sources */,
+				7754E944DD277C36A31322AF /* TrackParser.swift in Sources */,
 				E3D6C36F7F2FE24D58739219 /* TrackRow.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

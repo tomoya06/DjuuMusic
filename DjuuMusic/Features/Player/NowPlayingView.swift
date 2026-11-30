@@ -79,12 +79,12 @@ struct NowPlayingView: View {
 
     private var info: some View {
         VStack(spacing: 4) {
-            Text(player.currentTrack?.title ?? "未在播放")
+            Text(player.currentTrack?.songName ?? "未在播放")
                 .font(.headline)
                 .lineLimit(2)
                 .multilineTextAlignment(.center)
-            if let album = player.current?.album?.title, !album.isEmpty {
-                Text(album)
+            if let artist = player.displayArtist, !artist.isEmpty {
+                Text(artist)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
@@ -236,10 +236,18 @@ struct QueueSheet: View {
                                     .font(.caption.monospacedDigit())
                                     .foregroundStyle(.secondary)
                                     .frame(width: 30, alignment: .leading)
-                                Text(track.title)
-                                    .font(.subheadline)
-                                    .lineLimit(1)
-                                    .foregroundStyle(index == player.currentIndex ? Color.accentColor : .primary)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(track.songName)
+                                        .font(.subheadline)
+                                        .lineLimit(1)
+                                        .foregroundStyle(index == player.currentIndex ? Color.accentColor : .primary)
+                                    if let artist = track.parsedArtist {
+                                        Text(artist)
+                                            .font(.caption2)
+                                            .foregroundStyle(.secondary)
+                                            .lineLimit(1)
+                                    }
+                                }
                                 Spacer()
                                 if index == player.currentIndex {
                                     Image(systemName: "waveform")

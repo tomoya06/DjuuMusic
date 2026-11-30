@@ -21,12 +21,11 @@ struct TrackRow: View {
                 }
 
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(track.title)
+                    Text(track.songName)
                         .font(.subheadline.weight(isCurrent ? .semibold : .regular))
                         .foregroundStyle(isCurrent ? Color.accentColor : .primary)
-                        .lineLimit(2)
-                        .multilineTextAlignment(.leading)
-                    Text(meta)
+                        .lineLimit(1)
+                    Text(subtitle)
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
@@ -54,6 +53,15 @@ struct TrackRow: View {
                 }
             }
         }
+    }
+
+    /// 副标题：作者/Remix 信息在前，ID/HIT/TIME 兜底，一行截断。
+    private var subtitle: String {
+        var parts: [String] = []
+        if let artist = track.parsedArtist { parts.append(artist) }
+        if let remix = track.parsedRemix { parts.append(remix) }
+        parts.append(meta)
+        return parts.joined(separator: " · ")
     }
 
     private var meta: String {

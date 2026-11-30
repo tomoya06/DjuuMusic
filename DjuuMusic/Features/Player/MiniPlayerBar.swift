@@ -17,11 +17,11 @@ struct MiniPlayerBar: View {
                 player.showFullScreen = true
             } label: {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(player.currentTrack?.title ?? "未在播放")
+                    Text(player.currentTrack?.songName ?? "未在播放")
                         .font(.subheadline.weight(.medium))
                         .lineLimit(1)
-                    if let album = player.current?.album?.title, !album.isEmpty {
-                        Text(album)
+                    if let artist = player.displayArtist {
+                        Text(artist)
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
