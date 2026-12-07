@@ -44,11 +44,13 @@ final class PlayerModel {
     private let artworkCache = NSCache<NSString, UIImage>()
     private var lastPublishedDuration: Double = 0
     private var lastPublishedRate: Double = 0
+    private var volumeBeforeMute: Double = 1.0
 
     private(set) var queue: [Track] = []
     private(set) var currentIndex: Int?
     private(set) var current: MusicDetail?
     private(set) var mode: PlayMode = .loopAll
+    private(set) var volume: Double = 1.0
     private(set) var isPlaying = false
     private(set) var duration: Double = 0
     private(set) var elapsed: Double = 0
@@ -70,10 +72,12 @@ final class PlayerModel {
 
     private init() {
         mode = LocalStore.mode
+        volume = LocalStore.volume
         queue = LocalStore.lastQueue
         if let last = LocalStore.lastTrackID, let idx = queue.firstIndex(where: { $0.id == last }) {
             currentIndex = idx
         }
+        player.volume = Float(volume)
         configureAudioSession()
         installObservers()
         setupRemoteCommands()
@@ -161,6 +165,22 @@ final class PlayerModel {
     func cycleMode() {
         mode = mode.next
         LocalStore.mode = mode
+    }
+
+    /// 仅调节 app 输出增益（AVPlayer.volume 是 player 级属性，换歌后仍生效），不动系统音量。
+    func setVolume(_ value: Double) {
+        volume = min(max(value, 0), 1)
+        player.volume = Float(volume)
+        LocalStore.volume = volume
+    }
+
+    func toggleMute() {
+        if volume > 0 {
+            volumeBeforeMute = volume
+            setVolume(0)
+        } else {
+            setVolume(volumeBeforeMute > 0 ? volumeBeforeMute : 1)
+        }
     }
 
     func clearFailure() {

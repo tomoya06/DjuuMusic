@@ -11,6 +11,7 @@ enum LocalStore {
         static let lastQueue = "djuu.lastqueue"
         static let lastTrackID = "djuu.lasttrack"
         static let profile = "djuu.profile"
+        static let volume = "djuu.volume"
     }
 
     private static let encoder = JSONEncoder()
@@ -21,6 +22,16 @@ enum LocalStore {
     static var mode: PlayMode {
         get { PlayMode(rawValue: defaults.integer(forKey: Keys.mode)) ?? .loopAll }
         set { defaults.set(newValue.rawValue, forKey: Keys.mode) }
+    }
+
+    // MARK: - App volume（仅 app 内增益，与系统音量无关）
+
+    static var volume: Double {
+        get {
+            guard defaults.object(forKey: Keys.volume) != nil else { return 1.0 }
+            return min(max(defaults.double(forKey: Keys.volume), 0), 1)
+        }
+        set { defaults.set(newValue, forKey: Keys.volume) }
     }
 
     // MARK: - History（我的-播放历史）

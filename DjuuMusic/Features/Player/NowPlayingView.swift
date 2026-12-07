@@ -13,6 +13,7 @@ struct NowPlayingView: View {
             themePanel
             info
             progress
+            volumeRow
             // 音控行贴近拇指热区：下对齐 + 与进度条保持呼吸间距。
             Spacer(minLength: 16)
             controls
@@ -115,6 +116,37 @@ struct NowPlayingView: View {
         }
         .padding(.horizontal, 28)
         .padding(.top, 18)
+    }
+
+    /// app 内音量（AVPlayer.volume 软件增益）：左侧图标点按静音/恢复，不触系统音量。
+    private var volumeRow: some View {
+        HStack(spacing: 12) {
+            Button {
+                Haptics.selection()
+                player.toggleMute()
+            } label: {
+                Image(systemName: muteIcon(player.volume))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .frame(width: 20)
+            }
+            .buttonStyle(PressFeedbackStyle())
+            Slider(value: Binding(
+                get: { player.volume },
+                set: { player.setVolume($0) }), in: 0...1)
+            .tint(.accentColor)
+            Image(systemName: "speaker.wave.3.fill")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .padding(.horizontal, 28)
+        .padding(.top, 14)
+    }
+
+    private func muteIcon(_ value: Double) -> String {
+        if value == 0 { return "speaker.slash.fill" }
+        if value < 0.5 { return "speaker.wave.1.fill" }
+        return "speaker.wave.2.fill"
     }
 
     private var controls: some View {
