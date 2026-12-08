@@ -89,12 +89,20 @@ enum DjuuError: LocalizedError {
     case http(status: Int)
     case badResponse(String)
     case server(code: Int, message: String)
+    case captchaRequired
 
     var errorDescription: String? {
         switch self {
         case .http(let status): return "网络请求失败（\(status)）"
         case .badResponse(let msg): return msg
         case .server(_, let message): return message
+        case .captchaRequired: return "服务端要求输入图形验证码"
         }
+    }
+
+    /// H5 约定：会话失效返回 code=109。
+    var notLoggedIn: Bool {
+        if case .server(let code, _) = self { return code == DjuuAPI.notLoggedInCode }
+        return false
     }
 }

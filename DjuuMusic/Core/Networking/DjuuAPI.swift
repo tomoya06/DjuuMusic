@@ -131,47 +131,133 @@ enum DjuuAPI {
 
     private struct EmptyData: Decodable {}
 
+    /// /user 系列统一包装：每个认证请求后做 cookie 罐→profile 回写（服务端滑动续期
+    /// 可能轮换 token）；遇 109 会用记住的账密静默重登一次并重试原请求。
+    private static func authed<T>(_ op: () async throws -> T) async throws -> T {
+        do {
+            return try await run(op)
+        } catch let error as DjuuError {
+            guard error.notLoggedIn, await silentRelogin() else { throw error }
+            return try await run(op)
+        }
+    }
+
+    private static func run<T>(_ op: () async throws -> T) async throws -> T {
+        let result = try await op()
+        LocalStore.syncAuthCookie()
+        return result
+    }
+
     /// 收藏盒列表（showcollect → data:[{id,title}]）。
     static func collectBoxes() async throws -> [CollectBox] {
-        let payload: Envelope<[CollectBox]> = try await DjuuClient.shared.postForm(
-            path: "user/collect", query: ["action": "showcollect"], fields: [:])
-        guard payload.code == 0 else {
-            throw DjuuError.server(code: payload.code, message: payload.msg ?? "收藏加载失败")
+        try await authed {
+            let payload: Envelope<[CollectBox]> = try await DjuuClient.shared.postForm(
+                path: "user/collect", query: ["action": "showcollect"], fields: [:])
+            guard payload.code == 0 else {
+                throw DjuuError.server(code: payload.code, message: payload.msg ?? "收藏加载失败")
+            }
+            return payload.data ?? []
         }
-        return payload.data ?? []
     }
 
     /// 收藏盒内曲目（getlist → 与列表页同模板的 HTML 片段，一次返回全部）。
     static func collectTracks(boxID: Int) async throws -> [Track] {
-        let html = try await DjuuClient.shared.getHTML(
-            path: "user/collect",
-            query: ["action": "getlist", "id": String(boxID), "ajax": "1"])
-        guard html.contains("<!--musiclist-->") else {
-            // 会话失效时被重定向到登录页，页面里没有列表片段。
-            throw DjuuError.server(code: notLoggedInCode, message: "请登录DJ呦呦")
+        try await authed {
+            let html = try await DjuuClient.shared.getHTML(
+                path: "user/collect",
+                query: ["action": "getlist", "id": String(boxID), "ajax": "1"])
+            guard html.contains("<!--musiclist-->") else {
+                // 会话失效时被重定向到登录页，页面里没有列表片段。
+                throw DjuuError.server(code: notLoggedInCode, message: "请登录DJ呦呦")
+            }
+            return DjuuHTMLParser.parseTrackItems(fragment(of: html))
         }
-        return DjuuHTMLParser.parseTrackItems(fragment(of: html))
     }
 
     /// 新建收藏盒（addcollect {boxname}）。
     static func createCollectBox(name: String) async throws -> String {
-        let payload: Envelope<EmptyData> = try await DjuuClient.shared.postForm(
-            path: "user/collect", query: ["action": "addcollect"], fields: ["boxname": name])
-        guard payload.code == 0 else {
-            throw DjuuError.server(code: payload.code, message: payload.msg ?? "创建失败")
+        try await authed {
+            let payload: Envelope<EmptyData> = try await DjuuClient.shared.postForm(
+                path: "user/collect", query: ["action": "addcollect"], fields: ["boxname": name])
+            guard payload.code == 0 else {
+                throw DjuuError.server(code: payload.code, message: payload.msg ?? "创建失败")
+            }
+            return payload.msg ?? "创建成功"
         }
-        return payload.msg ?? "创建成功"
     }
 
     /// 添加曲目到收藏盒（addmusic {boxid, musicid}）。
     /// H5 前端没有「已收藏」状态，是否重复收藏由服务端在此步返回错误信息。
     static func addToCollect(boxID: Int, musicID: Int) async throws -> String {
-        let payload: Envelope<EmptyData> = try await DjuuClient.shared.postForm(
-            path: "user/collect", query: ["action": "addmusic"],
-            fields: ["boxid": String(boxID), "musicid": String(musicID)])
-        guard payload.code == 0 else {
-            throw DjuuError.server(code: payload.code, message: payload.msg ?? "收藏失败")
+        try await authed {
+            let payload: Envelope<EmptyData> = try await DjuuClient.shared.postForm(
+                path: "user/collect", query: ["action": "addmusic"],
+                fields: ["boxid": String(boxID), "musicid": String(musicID)])
+            guard payload.code == 0 else {
+                throw DjuuError.server(code: payload.code, message: payload.msg ?? "收藏失败")
+            }
+            return payload.msg ?? "收藏成功"
         }
-        return payload.msg ?? "收藏成功"
+    }
+
+    // MARK: - Session（账密登录 / 静默续登 / 保活）
+
+    private struct LoginMeta: Decodable {
+        // 风控要求图形验证码时服务端在 data 里再带一层 code=103
+        let code: Int?
+    }
+
+    /// 账号密码登录（H5 主登录方式）；验证码仅服务端要求（data.code=103）时才必填。
+    static func passwordLogin(username: String, password: String,
+                              captcha: String = "") async throws -> UserProfile {
+        struct LoginData: Decodable {
+            let meta: LoginMeta?
+            let profile: UserProfile?
+
+            init(from decoder: Decoder) throws {
+                meta = try? LoginMeta(from: decoder)
+                profile = try? UserProfile(from: decoder)
+            }
+        }
+        var fields = ["username": username, "password": password]
+        if !captcha.isEmpty { fields["code"] = captcha }
+        let payload: Envelope<LoginData> = try await DjuuClient.shared.postForm(
+            path: "user/login", fields: fields)
+        if payload.code == 0, let profile = payload.data?.profile, !profile.uid.isEmpty {
+            return profile
+        }
+        if payload.data?.meta?.code == 103 {
+            throw DjuuError.captchaRequired
+        }
+        throw DjuuError.server(code: payload.code, message: payload.msg ?? "登录失败")
+    }
+
+    /// 图形验证码（4 位，GET /code/img；值挂在 PHPSESSID 会话上，须与登录同会话提交）。
+    static func imageCaptcha() async throws -> Data {
+        let url = URL(string: "code/img?t=\(Int.random(in: 0...1_000_000))",
+                      relativeTo: DjuuClient.baseURL)!
+        return try await DjuuClient.shared.download(url)
+    }
+
+    /// 静默续登：用记住的账密走密码登录（不带验证码，风控要求时失败回退手动登录）。
+    @discardableResult
+    static func silentRelogin() async -> Bool {
+        guard let creds = LocalStore.autoLoginCredentials else { return false }
+        guard let profile = try? await passwordLogin(username: creds.username,
+                                                     password: creds.password) else {
+            return false
+        }
+        LocalStore.login(profile)
+        return true
+    }
+
+    /// 保活：认证请求触发服务端滑动续期。H5 每次翻页都带 cookie 走，app 播放/浏览
+    /// 全程不碰 /user，长时间不发认证请求 token 会服务端过期。App 层限频调用。
+    static func keepAlive() async {
+        guard LocalStore.isLoggedIn else { return }
+        if let last = LocalStore.lastKeepAlive,
+           Date().timeIntervalSince(last) < 4 * 3600 { return }
+        LocalStore.lastKeepAlive = Date()
+        _ = try? await collectBoxes()
     }
 }

@@ -12,6 +12,8 @@ enum LocalStore {
         static let lastTrackID = "djuu.lasttrack"
         static let profile = "djuu.profile"
         static let volume = "djuu.volume"
+        static let lastKeepAlive = "djuu.lastkeepalive"
+        static let autoLoginUsername = "djuu.autologin.username"
     }
 
     private static let encoder = JSONEncoder()
@@ -85,22 +87,45 @@ enum LocalStore {
 
     static var isLoggedIn: Bool { profile != nil }
 
-    /// 复刻 H5 鉴权：登录响应的 token 要写成 host-only cookie（m.djuu.com，30 天），
-    /// /user/collect 等接口校验的是它而非服务端 PHPSESSID。
-    /// 登录后与每次启动时调用；HTTPCookieStorage 可能被系统清理，从 profile 恢复。
+    // MARK: - Auth cookie（复刻 H5 鉴权）
+
+    /// 复刻 H5 鉴权：登录响应的 token 写成 host-only cookie（m.djuu.com，30 天），
+    /// /user/collect 等接口校验的是它而非服务端 PHPSESSID（实测 24h 过期）。
+    /// 登录后与每次启动、每个 /user 响应后调用。双向同步：服务端滑动续期可能
+    /// 轮换 token（Set-Cookie 新值），罐里的值比 profile 新，以罐为准回写 profile；
+    /// 罐被系统清掉时才用 profile 恢复，绝不拿旧 profile 值覆盖罐里的新值。
     static func syncAuthCookie() {
-        guard let token = profile?.token, !token.isEmpty else { return }
-        var allowed = CharacterSet.alphanumerics
-        allowed.insert(charactersIn: "-_.!~*'()")
-        let value = token.addingPercentEncoding(withAllowedCharacters: allowed) ?? token
         let storage = HTTPCookieStorage.shared
-        if let cookies = storage.cookies(for: DjuuClient.baseURL),
-           cookies.contains(where: { $0.name == "token" && $0.value == value }) {
+        if let jarValue = storage.cookies(for: DjuuClient.baseURL)?
+            .first(where: { $0.name == "token" && !$0.value.isEmpty })?.value {
+            if let raw = jarValue.removingPercentEncoding, !raw.isEmpty,
+               let existing = profile, existing.token != raw {
+                var updated = existing
+                updated.token = raw
+                profile = updated
+            }
             return
         }
+        guard let token = profile?.token, !token.isEmpty else { return }
+        setTokenCookie(token)
+    }
+
+    /// 登录成功后调用：服务端刚发的 token 是最新凭证，强制覆盖罐里任何旧值。
+    static func login(_ profile: UserProfile) {
+        self.profile = profile
+        let storage = HTTPCookieStorage.shared
         storage.cookies(for: DjuuClient.baseURL)?
             .filter { $0.name == "token" }
             .forEach(storage.deleteCookie)
+        setTokenCookie(profile.token ?? "")
+    }
+
+    private static func setTokenCookie(_ token: String) {
+        guard !token.isEmpty else { return }
+        // H5 写 cookie 时 encodeURIComponent，PHP 读取时自动 urldecode，须保持一致。
+        var allowed = CharacterSet.alphanumerics
+        allowed.insert(charactersIn: "-_.!~*'()")
+        let value = token.addingPercentEncoding(withAllowedCharacters: allowed) ?? token
         guard let cookie = HTTPCookie(properties: [
             .domain: DjuuClient.baseURL.host ?? "m.djuu.com",
             .path: "/",
@@ -108,7 +133,37 @@ enum LocalStore {
             .value: value,
             .expires: Date().addingTimeInterval(30 * 24 * 3600),
         ]) else { return }
-        storage.setCookie(cookie)
+        HTTPCookieStorage.shared.setCookie(cookie)
+    }
+
+    // MARK: - Session keepalive（滑动续期）
+
+    /// 上次保活时间：认证请求会触发服务端滑动续期，app 播放/浏览全程不碰 /user，
+    /// 长时间不发认证请求 token 会服务端过期，须定期保活。
+    static var lastKeepAlive: Date? {
+        get { defaults.object(forKey: Keys.lastKeepAlive) as? Date }
+        set {
+            if let newValue { defaults.set(newValue, forKey: Keys.lastKeepAlive) }
+            else { defaults.removeObject(forKey: Keys.lastKeepAlive) }
+        }
+    }
+
+    // MARK: - 自动续登凭据（账密登录，用户主动记住才写入；密码仅存 Keychain）
+
+    static var autoLoginCredentials: (username: String, password: String)? {
+        guard let username = defaults.string(forKey: Keys.autoLoginUsername), !username.isEmpty,
+              let password = Keychain.get() else { return nil }
+        return (username, password)
+    }
+
+    static func saveAutoLogin(username: String, password: String) {
+        defaults.set(username, forKey: Keys.autoLoginUsername)
+        Keychain.set(password)
+    }
+
+    static func clearAutoLogin() {
+        defaults.removeObject(forKey: Keys.autoLoginUsername)
+        Keychain.remove()
     }
 
     static func logout() {
