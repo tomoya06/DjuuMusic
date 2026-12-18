@@ -6,6 +6,8 @@ struct NowPlayingView: View {
     @State private var scrubValue: Double?
     @State private var showQueue = false
     @State private var showCollect = false
+    @State private var isCollecting = false
+    @State private var collectConfirm: String?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -22,6 +24,33 @@ struct NowPlayingView: View {
         // 布局尺寸，若作为 ZStack 子视图会把整个 ZStack 撑大（如 778pt 宽），
         // VStack 随之在放大后的坐标空间里居中，头部按钮被推出屏幕外。
         .background { background }
+        // 收藏确认提示：默认已收进「默认音乐盒」，可改投其他盒子（弹出现有选择框）。
+        .overlay(alignment: .bottom) {
+            if let message = collectConfirm {
+                HStack(spacing: 8) {
+                    Text(message)
+                        .font(.footnote)
+                        .foregroundStyle(.white)
+                        .lineLimit(2)
+                    Button("修改") {
+                        collectConfirm = nil
+                        showCollect = true
+                    }
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Color.accentColor)
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 10)
+                .background(.black.opacity(0.8), in: Capsule())
+                .padding(.bottom, 112)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+                .task {
+                    try? await Task.sleep(for: .seconds(4))
+                    withAnimation { collectConfirm = nil }
+                }
+            }
+        }
+        .animation(.snappy, value: collectConfirm)
         .sheet(isPresented: $showQueue) {
             QueueSheet()
                 .presentationDetents([.medium, .large])
@@ -195,13 +224,19 @@ struct NowPlayingView: View {
                 }
                 .glassEffect(.regular.interactive(), in: .circle)
 
-                // 收藏：H5 无「已收藏」状态，仅作操作入口，选中收藏盒后由服务端判断。
+                // 收藏：点星标默认收进「默认音乐盒」，确认提示里可改投其他盒子。
                 Button {
-                    showCollect = true
+                    performCollect()
                 } label: {
-                    Image(systemName: "star")
-                        .font(.body)
-                        .frame(width: 48, height: 48)
+                    if isCollecting {
+                        ProgressView()
+                            .tint(.white)
+                            .frame(width: 48, height: 48)
+                    } else {
+                        Image(systemName: "star")
+                            .font(.body)
+                            .frame(width: 48, height: 48)
+                    }
                 }
                 .glassEffect(.regular.interactive(), in: .circle)
                 .disabled(player.currentTrack == nil)
@@ -214,6 +249,37 @@ struct NowPlayingView: View {
     private func timeString(_ seconds: Double) -> String {
         let total = Int(max(0, seconds))
         return String(format: "%d:%02d", total / 60, total % 60)
+    }
+
+    private func performCollect() {
+        guard let track = player.currentTrack, !isCollecting else { return }
+        Haptics.tap()
+        isCollecting = true
+        Task {
+            defer { isCollecting = false }
+            await collectToDefault(track)
+        }
+    }
+
+    /// 默认收进「默认音乐盒」（无同名盒子时取第一个）；失败与改投都走确认提示，
+    /// 109（未登录/会话失效）直接弹选择框，里面带重新登录入口。
+    private func collectToDefault(_ track: Track) async {
+        do {
+            let boxes = try await DjuuAPI.collectBoxes()
+            guard let box = boxes.first(where: { $0.title == "默认音乐盒" }) ?? boxes.first else {
+                showCollect = true
+                return
+            }
+            _ = try await DjuuAPI.addToCollect(boxID: box.id, musicID: track.id)
+            Haptics.success()
+            withAnimation { collectConfirm = "已收藏到「\(box.title)」" }
+        } catch DjuuError.server(DjuuAPI.notLoggedInCode, _) {
+            showCollect = true
+        } catch {
+            Haptics.failure()
+            // 已收藏等错误由服务端返回，提示里保留「修改」改投其他盒子。
+            withAnimation { collectConfirm = error.localizedDescription }
+        }
     }
 }
 
