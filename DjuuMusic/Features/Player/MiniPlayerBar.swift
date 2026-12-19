@@ -4,6 +4,8 @@ import SwiftUI
 struct MiniPlayerBar: View {
     @Environment(PlayerModel.self) private var player
 
+    @State private var dragX: CGFloat = 0
+
     var body: some View {
         @Bindable var player = player
 
@@ -75,6 +77,31 @@ struct MiniPlayerBar: View {
             }
             .allowsHitTesting(false)
         }
+        // QQ 音乐式左右滑切歌：跟手 0.6 倍；禁用方向（单曲队列）只给 0.15 倍阻尼弹回。
+        .gesture(swipeGesture)
+        .offset(x: dragX)
+    }
+
+    /// 左滑=下一首，右滑=上一首（播放超 5 秒右滑为重听，沿用 previous 语义）；
+    /// 位移超阈值或快速轻扫都算切歌，加载中不响应，避免叠加 resolve。
+    private var swipeGesture: some Gesture {
+        DragGesture(minimumDistance: 20)
+            .onChanged { value in
+                let factor: CGFloat = player.canSwipeTracks ? 0.6 : 0.15
+                dragX = value.translation.width * factor
+            }
+            .onEnded { value in
+                withAnimation(.snappy(duration: 0.35)) { dragX = 0 }
+                guard player.canSwipeTracks, !player.isLoading else { return }
+                let t = value.translation.width
+                guard abs(t) > 70 || abs(value.predictedEndTranslation.width) > 220 else { return }
+                Haptics.selection()
+                if t < 0 {
+                    player.next()
+                } else {
+                    player.previous()
+                }
+            }
     }
 
     @ViewBuilder

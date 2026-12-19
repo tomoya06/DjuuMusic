@@ -65,6 +65,9 @@ final class PlayerModel {
 
     var hasCurrent: Bool { currentTrack != nil }
 
+    /// minibar 左右滑切歌的可用性：队列是循环的，至少两首才有上一首/下一首。
+    var canSwipeTracks: Bool { queue.count > 1 }
+
     /// 展示用作者：标题规则解析（翻唱曲=原唱歌手）> album.title（DJ 名）。
     var displayArtist: String? {
         currentTrack?.parsedArtist ?? current?.album?.title
